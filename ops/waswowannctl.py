@@ -19,8 +19,8 @@ from urllib.parse import urlparse
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_REMOTE_HOST = os.environ.get("WASWOWANN_SSH_HOST", "ubuntu@100.103.155.40")
-DEFAULT_API_URL = "https://waswowann.healthy.net-stuff.de"
-DEFAULT_APP_URL = "https://waswowann-app.healthy.net-stuff.de"
+DEFAULT_API_URL = "https://waswowann.net-stuff.de"
+DEFAULT_APP_URL = "https://app.waswowann.net-stuff.de"
 CADDY_BASE_DIR = "/home/ubuntu/caddy"
 CADDY_USERS_DIR = f"{CADDY_BASE_DIR}/users"
 REMOTE_DATA_DIR = "/home/ubuntu/waswowann-data"
@@ -111,7 +111,17 @@ def render_caddy_snippet(api_url: str, app_url: str) -> str:
     return snippet
 
 
-def _apply_remote_caddy(host: str, snippet_text: str) -> int:
+def _apply_remote_caddy(host: str, api_url: str, app_url: str) -> int:
+    api_host = urlparse(api_url).netloc or "waswowann.net-stuff.de"
+    app_host = urlparse(app_url).netloc or "app.waswowann.net-stuff.de"
+    if not (api_host.endswith(".healthy.net-stuff.de") and app_host.endswith(".healthy.net-stuff.de")):
+        script = """set -euo pipefail
+podman exec healthy-proxy caddy validate --config /etc/caddy/Caddyfile >/dev/null
+podman exec healthy-proxy caddy reload --config /etc/caddy/Caddyfile >/dev/null
+"""
+        return _run_ssh(host, script, check=False).returncode
+
+    snippet_text = render_caddy_snippet(api_url, app_url)
     remote_caddy_file = f"{CADDY_USERS_DIR}/waswowann.caddy"
     snippet_b64 = base64.b64encode(snippet_text.encode("utf-8")).decode("ascii")
     script = f"""set -euo pipefail
@@ -286,7 +296,7 @@ echo "✅ waswowann-api läuft und meldet /api/health = 200."
         return res.returncode
 
     print("🔄 Aktualisiere Caddy-Routing für WasWoWann ...")
-    caddy_rc = _apply_remote_caddy(host, render_caddy_snippet(api_url, app_url))
+    caddy_rc = _apply_remote_caddy(host, api_url, app_url)
     if caddy_rc != 0:
         return caddy_rc
 
@@ -433,7 +443,7 @@ echo "✅ waswowann-mobile läuft (Build: {build_id}) und meldet packager-status
             return ctr_res.returncode
 
         print("🔄 Aktualisiere Caddy-Routing für WasWoWann ...")
-        caddy_rc = _apply_remote_caddy(host, render_caddy_snippet(api_url, public_url))
+        caddy_rc = _apply_remote_caddy(host, api_url, public_url)
         if caddy_rc != 0:
             return caddy_rc
 

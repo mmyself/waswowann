@@ -4,7 +4,7 @@ import { Platform } from "react-native";
 const SERVER_URL_KEY = "waswowann.serverUrl.v1";
 
 export const DEFAULT_VPN_API_URL = (
-  process.env.EXPO_PUBLIC_API_URL || "https://waswowann.healthy.net-stuff.de"
+  process.env.EXPO_PUBLIC_API_URL || "https://waswowann.net-stuff.de"
 ).replace(/\/+$/, "");
 
 let webMemoryFallback: string | null = null;
