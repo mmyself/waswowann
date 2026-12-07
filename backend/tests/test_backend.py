@@ -85,6 +85,9 @@ def test_api_observation_validation_and_patch(tmp_path,monkeypatch):
         assert client.patch(f'/api/observations/{oid}',headers=headers,json={'lat':None,'lon':None}).status_code==422
         assert client.get('/api/observations/missing').status_code==404
         assert client.post('/api/observations',json={'title':'bad'}).status_code==403
+        mobile_created=client.post('/api/observations',headers={'X-WasWoWann-Client':'mobile','Content-Type':'application/json'},json={'title':'Mobile Fund'})
+        assert mobile_created.status_code==201
+        assert client.post('/api/observations',headers={'Origin':'https://evil.example','X-WasWoWann-Client':'mobile','Content-Type':'application/json'},json={'title':'Evil'}).status_code==403
 
 
 def test_demo_idempotent_and_null_values(tmp_path):

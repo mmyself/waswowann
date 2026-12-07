@@ -16,7 +16,11 @@ class BrowserMutationGuard(BaseHTTPMiddleware):
             if request.url.path.startswith('/api/google/oauth/callback'):
                 return await call_next(request)
             origin=request.headers.get('origin')
-            if origin not in settings.allowed_origins:
+            mobile_client=request.headers.get('x-waswowann-client','').strip().lower()=='mobile'
+            if origin is not None:
+                if origin not in settings.allowed_origins:
+                    return JSONResponse(status_code=403,content={'error':{'code':'ORIGIN_DENIED','message':'Ursprungsdomain nicht erlaubt'}})
+            elif not mobile_client:
                 return JSONResponse(status_code=403,content={'error':{'code':'ORIGIN_DENIED','message':'Ursprungsdomain nicht erlaubt'}})
             content_type=request.headers.get('content-type','').split(';',1)[0].strip().lower()
             is_upload=request.method=='POST' and request.url.path in {'/api/uploads', '/api/chat/transcribe'}
@@ -39,7 +43,7 @@ async def lifespan(app:FastAPI):
 
 app=FastAPI(title='WasWoWann API',version='0.0.1',lifespan=lifespan)
 app.add_middleware(BrowserMutationGuard)
-app.add_middleware(CORSMiddleware,allow_origins=list(settings.allowed_origins),allow_credentials=True,allow_methods=['GET','POST','PATCH','DELETE','OPTIONS'],allow_headers=['Content-Type'])
+app.add_middleware(CORSMiddleware,allow_origins=list(settings.allowed_origins),allow_credentials=True,allow_methods=['GET','POST','PATCH','DELETE','OPTIONS'],allow_headers=['Content-Type','X-WasWoWann-Client'])
 app.include_router(observations.router)
 app.include_router(media.router)
 app.include_router(imports.router)

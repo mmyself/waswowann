@@ -21,3 +21,12 @@ playwright-report/
 test-results/
 *.egg-info/
 tsconfig.tsbuildinfo
+mobile/node_modules/
+mobile/.expo/
+mobile/dist/
+mobile/ios/
+mobile/android/
+*.jks
+*.p8
+*.p12
+*.mobileprovision
