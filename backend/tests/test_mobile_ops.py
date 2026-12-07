@@ -9,7 +9,7 @@ if str(OPS_DIR) not in sys.path:
     sys.path.insert(0, str(OPS_DIR))
 
 from mobile_landing import detect_sdk_version, render_mobile_landing_html  # noqa: E402
-from waswowannctl import render_caddy_snippet  # noqa: E402
+from waswowannctl import extract_launch_asset_url, render_caddy_snippet  # noqa: E402
 
 
 def test_detect_sdk_version(tmp_path: Path) -> None:
@@ -40,3 +40,17 @@ def test_render_caddy_snippet_rewrites_custom_hosts() -> None:
     assert "host app.waswowann.net-stuff.de" in rendered
     assert "waswowann-api:8000" in rendered
     assert "waswowann-mobile:8081" in rendered
+
+
+def test_extract_launch_asset_url_json_and_multipart() -> None:
+    json_manifest = json.dumps({"launchAsset": {"url": "https://app.waswowann.net-stuff.de/bundle.js"}})
+    assert extract_launch_asset_url(json_manifest) == "https://app.waswowann.net-stuff.de/bundle.js"
+
+    multipart_manifest = (
+        "------boundary\r\n"
+        'Content-Disposition: form-data; name="manifest"\r\n'
+        "Content-Type: application/json\r\n\r\n"
+        '{"id":"123","launchAsset":{"url":"https://app.waswowann.net-stuff.de/ios.bundle"}}\r\n'
+        "------boundary--\r\n"
+    )
+    assert extract_launch_asset_url(multipart_manifest) == "https://app.waswowann.net-stuff.de/ios.bundle"

@@ -8,12 +8,15 @@ import base64
 import datetime
 import json
 import os
+import re
 import shlex
 import shutil
 import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.request
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -304,6 +307,48 @@ echo "✅ waswowann-api läuft und meldet /api/health = 200."
     return 0
 
 
+def extract_launch_asset_url(manifest_body: str) -> str:
+    """Extract launchAsset.url from a JSON or multipart/mixed Expo manifest."""
+    stripped = manifest_body.strip()
+    if stripped.startswith("{"):
+        payload = json.loads(stripped)
+        return str(payload.get("launchAsset", {}).get("url") or "")
+    match = re.search(r"(\{.*\})", manifest_body, flags=re.DOTALL)
+    if not match:
+        return ""
+    payload = json.loads(match.group(1))
+    return str(payload.get("launchAsset", {}).get("url") or "")
+
+
+def _prewarm_expo_bundles(public_url: str) -> None:
+    """Trigger Metro compilation for android and ios bundles so Expo Go does not time out on cold start."""
+    base = public_url.rstrip("/")
+    for platform in ("android", "ios"):
+        print(f"🔥 Wärme Metro-Bundle vor ({platform}) ...")
+        req = urllib.request.Request(
+            f"{base}/",
+            headers={
+                "Expo-Platform": platform,
+                "Expo-Protocol-Version": "1",
+                "Expo-Runtime-Version": "exposdk:58.0.0",
+                "Accept": "application/expo+json,application/json,multipart/mixed",
+            },
+        )
+        t0 = time.monotonic()
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            manifest_body = resp.read().decode("utf-8", errors="replace")
+        bundle_url = extract_launch_asset_url(manifest_body)
+        if not bundle_url:
+            raise RuntimeError(f"Konnte launchAsset.url für {platform} nicht aus Manifest lesen.")
+        with urllib.request.urlopen(bundle_url, timeout=150) as bresp:
+            size_bytes = len(bresp.read())
+            status = bresp.status
+        dt_s = time.monotonic() - t0
+        if status != 200 or size_bytes < 100_000:
+            raise RuntimeError(f"Prewarm für {platform} unerwartet: HTTP {status}, {size_bytes} Bytes")
+        print(f"✅ Bundle vorgewärmt ({platform}): {size_bytes / (1024 * 1024):.1f} MB in {dt_s:.1f}s")
+
+
 def cmd_deploy_mobile(args: argparse.Namespace) -> int:
     sys.path.insert(0, str(REPO_ROOT / "ops"))
     from mobile_landing import detect_sdk_version, render_mobile_landing_html
@@ -446,6 +491,8 @@ echo "✅ waswowann-mobile läuft (Build: {build_id}) und meldet packager-status
         caddy_rc = _apply_remote_caddy(host, api_url, public_url)
         if caddy_rc != 0:
             return caddy_rc
+
+        _prewarm_expo_bundles(public_url)
 
         exps_url = public_url.replace("https://", "exps://").replace("http://", "exp://")
         print(f"🚀 WasWoWann Mobile live im VPN: {exps_url} (Landingpage: {public_url})")
